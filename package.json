@@ -1,0 +1,14 @@
+{
+  "name": "sassari-beer-fest",
+  "version": "1.0.0",
+  "description": "Sito con vendita biglietti (Beer Pass) per il Sassari Beer Fest, checkout dinamico via Stripe",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "stripe": "^16.0.0"
+  }
+}

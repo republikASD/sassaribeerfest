@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sassari Beer Fest — Beer Pass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-noise"></div>
+  <div class="hero-content">
+    <img src="logo.png" alt="Sassari Beer Fest XI" class="hero-logo">
+    <p class="eyebrow">Giardini Pubblici Fontana San Francesco · Sassari</p>
+    <p class="hero-dates">1 — 3 OTTOBRE</p>
+    <p class="hero-quote">"La musica è il linguaggio dell'anima."</p>
+    <a href="#pass" class="btn-primary">Prendi il tuo Beer Pass</a>
+  </div>
+</header>
+
+<main>
+
+  <section class="keyart">
+    <img src="poster_art.png" alt="Sassari Beer Fest XI — locandina" class="keyart-img">
+  </section>
+
+  <section class="intro">
+    <p>Tre giorni di birre artigianali sarde e non solo, street food e musica dal vivo nel cuore di Sassari. Il Beer Pass è il tuo lasciapassare per l'intero festival: niente file, niente pensieri, solo il tempo di scegliere quale spina provare prima.</p>
+  </section>
+
+  <section class="storia">
+    <h2 class="section-title">Undici anni di Sassari Beer Fest</h2>
+    <p>Nato in piazza Fiume e cresciuto passando per piazza Santa Caterina, piazza Università e piazza d'Italia, il Sassari Beer Fest è oggi una realtà del mondo brassicolo. In dieci edizioni ha portato in città birrifici artigianali sardi, italiani e internazionali, street food d'autore e un palco che ha ospitato nomi come Meganoidi, Piotta e tanti altri, sotto la direzione artistica di Roberto Putzu e dell'Aps S'Andala Eventi. Un percorso sostenuto negli anni dal Comune di Sassari, dalla Regione Sardegna e dalla Fondazione di Sardegna, che ha trasformato una manifestazione di quartiere in un appuntamento fisso dell'estate sassarese. Con l'undicesima edizione, il festival si rinnova ancora una volta nella cornice dei Giardini Pubblici Fontana San Francesco.</p>
+  </section>
+
+  <section class="programma">
+    <h2 class="section-title">Il Programma</h2>
+    <div class="programma-grid">
+
+      <article class="day-card">
+        <div class="artist-visual" style="--seed: 1;">♪</div>
+        <span class="day-number">Giorno 1</span>
+        <span class="day-date">Giovedì 1 Ottobre · dalle 17:00</span>
+        <span class="day-artist wip">Work in progress</span>
+      </article>
+
+      <article class="day-card">
+        <div class="artist-visual" style="--seed: 2;">♪</div>
+        <span class="day-number">Giorno 2</span>
+        <span class="day-date">Venerdì 2 Ottobre · dalle 17:00</span>
+        <span class="day-artist wip">Work in progress</span>
+      </article>
+
+      <article class="day-card">
+        <div class="artist-visual" style="--seed: 3;">♪</div>
+        <span class="day-number">Giorno 3</span>
+        <span class="day-date">Sabato 3 Ottobre · dalle 12:00</span>
+        <span class="day-artist wip">Work in progress</span>
+      </article>
+
+    </div>
+    <p class="artist-note">Lineup in via di definizione — questa sezione sarà aggiornata non appena confermati gli artisti.</p>
+  </section>
+
+  <section id="pass" class="passes">
+    <h2 class="section-title">Scegli il tuo Beer Pass</h2>
+
+    <div class="pass-grid">
+
+      <article class="pass-card" data-ticket="giornaliero">
+        <div class="pass-card-top">
+          <span class="pass-label">Giornaliero</span>
+          <span class="pass-price">€25</span>
+        </div>
+        <div class="pass-perforation"></div>
+        <div class="pass-card-bottom">
+          <ul class="pass-features">
+            <li>Ingresso valido 1 giorno a scelta</li>
+            <li>Accesso a tutte le spine</li>
+            <li>Bicchiere ufficiale incluso</li>
+          </ul>
+          <label class="qty-label" for="day-giornaliero">Giorno</label>
+          <select id="day-giornaliero" class="qty-select">
+            <option value="1">Giorno 1 — Giovedì 1 Ottobre</option>
+            <option value="2">Giorno 2 — Venerdì 2 Ottobre</option>
+            <option value="3">Giorno 3 — Sabato 3 Ottobre</option>
+          </select>
+          <label class="qty-label" for="qty-giornaliero">Quantità</label>
+          <select id="qty-giornaliero" class="qty-select">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+          <button class="btn-buy" data-ticket="giornaliero">Acquista</button>
+        </div>
+      </article>
+
+      <article class="pass-card featured" data-ticket="tre_giorni">
+        <div class="pass-ribbon">Consigliato</div>
+        <div class="pass-card-top">
+          <span class="pass-label">3 Giorni</span>
+          <span class="pass-price">€60</span>
+        </div>
+        <div class="pass-perforation"></div>
+        <div class="pass-card-bottom">
+          <ul class="pass-features">
+            <li>Ingresso valido tutti e 3 i giorni</li>
+            <li>Accesso a tutte le spine</li>
+            <li>Bicchiere ufficiale incluso</li>
+            <li>Corsia dedicata all'ingresso</li>
+          </ul>
+          <label class="qty-label" for="qty-tre_giorni">Quantità</label>
+          <select id="qty-tre_giorni" class="qty-select">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+          <button class="btn-buy" data-ticket="tre_giorni">Acquista</button>
+        </div>
+      </article>
+
+    </div>
+
+    <p id="error-message" class="error-message" hidden></p>
+  </section>
+
+  <section class="info">
+    <div class="info-item">
+      <h3>Dove</h3>
+      <p>Giardini Pubblici Fontana San Francesco, Sassari</p>
+    </div>
+    <div class="info-item">
+      <h3>Quando</h3>
+      <p>1–2 Ottobre dalle 17:00<br>3 Ottobre dalle 12:00</p>
+    </div>
+    <div class="info-item">
+      <h3>Pagamenti</h3>
+      <p>Checkout sicuro gestito da Stripe</p>
+    </div>
+  </section>
+  <section class="patrocini">
+    <p class="patrocini-label">Organizzato da</p>
+    <img src="sandala_logo.png" alt="S'Andala Eventi Sardegna" class="sandala-logo">
+
+    <p class="patrocini-label" style="margin-top: 36px;">Con il patrocinio di</p>
+    <div class="patrocini-grid">
+      <img src="regione_logo.png" alt="Regione Autonoma della Sardegna — Assessorato al Turismo" class="regione-logo">
+      <div class="patrocino-badge">Comune di Sassari</div>
+      <div class="patrocino-badge">Fondazione di Sardegna</div>
+    </div>
+    <p class="patrocini-note">Spazi pronti per i loghi ufficiali mancanti — invia i file e li sostituiamo qui.</p>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>Sassari Beer Fest — tutti i diritti riservati.</p>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
