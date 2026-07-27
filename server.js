@@ -121,12 +121,20 @@ async function markTicketUsed(code, ticket) {
 
 // Configurazione trasporto email via Gmail / Google Workspace.
 // Richiede una "Password per le app" generata dall'account Google (non la password normale).
+// NOTA: su alcuni hosting (Render compreso) la connessione a Gmail può andare in timeout
+// se il tentativo avviene su IPv6; forziamo quindi IPv4 e la porta 587 con STARTTLS,
+// combinazione più affidabile in questi ambienti.
 const transporter = nodemailer.createTransport({
-  service: 'gmail',
+  host: 'smtp.gmail.com',
+  port: 587,
+  secure: false,
+  requireTLS: true,
   auth: {
     user: process.env.GMAIL_USER,
     pass: process.env.GMAIL_APP_PASSWORD,
   },
+  family: 4,
+  connectionTimeout: 15000,
 });
 
 async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, day, quantity }) {
