@@ -4,7 +4,7 @@ Sito per la vendita dei Beer Pass del Sassari Beer Fest, con checkout dinamico g
 
 ## Cosa include
 
-- `public/index.html` + `styles.css` + `script.js` — pagina dell'evento con i due Beer Pass (Giornaliero €25, 3 Giorni €60)
+- `public/index.html` + `styles.css` + `script.js` — pagina dell'evento con i due Beer Pass (Giornaliero €15, 3 Giorni €40)
 - `public/success.html` — pagina mostrata dopo un pagamento riuscito
 - `server.js` — backend Node/Express che crea le sessioni di Stripe Checkout in tempo reale
 - `.env.example` — modello per le variabili d'ambiente (chiave segreta Stripe)

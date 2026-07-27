@@ -14,13 +14,13 @@ const DOMAIN = process.env.PUBLIC_DOMAIN || `http://localhost:${PORT}`;
 const TICKETS = {
   giornaliero: {
     name: 'Beer Pass — Giornaliero',
-    description: 'Ingresso valido per un giorno a scelta del Sassari Beer Fest',
-    amount: 2500, // in centesimi
+    description: 'Ingresso valido per un giorno a scelta del Sassari Beer Fest, con 3 birre comprese',
+    amount: 1500, // in centesimi
   },
   tre_giorni: {
     name: 'Beer Pass — 3 Giorni',
-    description: 'Ingresso valido per tutti e 3 i giorni del Sassari Beer Fest',
-    amount: 6000,
+    description: 'Ingresso valido per tutti e 3 i giorni del Sassari Beer Fest, con 3 birre comprese ogni giorno',
+    amount: 4000,
   },
 };
 
