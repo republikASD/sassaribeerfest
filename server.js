@@ -121,20 +121,21 @@ async function markTicketUsed(code, ticket) {
 
 // Configurazione trasporto email via Gmail / Google Workspace.
 // Richiede una "Password per le app" generata dall'account Google (non la password normale).
-// NOTA: su alcuni hosting (Render compreso) la connessione a Gmail può andare in timeout
-// se il tentativo avviene su IPv6; forziamo quindi IPv4 e la porta 587 con STARTTLS,
-// combinazione più affidabile in questi ambienti.
+// NOTA: su alcuni hosting (Render compreso) la connessione SMTP a Gmail può risultare
+// lenta o bloccata a seconda della porta; usiamo la 465 con TLS diretto (più compatibile
+// con reti restrittive rispetto alla 587 con STARTTLS) e tempi di attesa più ampi.
 const transporter = nodemailer.createTransport({
   host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
-  requireTLS: true,
+  port: 465,
+  secure: true,
   auth: {
     user: process.env.GMAIL_USER,
     pass: process.env.GMAIL_APP_PASSWORD,
   },
   family: 4,
-  connectionTimeout: 15000,
+  connectionTimeout: 30000,
+  greetingTimeout: 30000,
+  socketTimeout: 30000,
 });
 
 async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, day, quantity }) {
@@ -411,6 +412,28 @@ app.get('/send-daily-summary', async (req, res) => {
   } catch (err) {
     console.error('Errore invio riepilogo giornaliero:', err.message);
     res.status(500).json({ error: 'Errore nell\'invio del riepilogo.' });
+  }
+});
+
+// Endpoint di test per verificare l'invio email SENZA dover fare un pagamento vero.
+// Protetto dalla stessa password ADMIN_SECRET. Utile solo per il debug.
+app.get('/test-email', async (req, res) => {
+  if (req.query.secret !== process.env.ADMIN_SECRET) {
+    return res.status(403).json({ error: 'Non autorizzato.' });
+  }
+  const to = req.query.to || process.env.GMAIL_USER;
+
+  try {
+    await transporter.sendMail({
+      from: `"Sassari Beer Fest" <${process.env.GMAIL_USER}>`,
+      to,
+      subject: 'Test invio email — Sassari Beer Fest',
+      html: '<p>Questa è una mail di prova per verificare la connessione SMTP.</p>',
+    });
+    res.json({ sent: true });
+  } catch (err) {
+    console.error('Errore test email:', err.message, err.code, err.command);
+    res.status(500).json({ error: err.message, code: err.code, command: err.command });
   }
 });
 
