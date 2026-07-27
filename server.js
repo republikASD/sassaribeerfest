@@ -3,7 +3,6 @@ require('dotenv').config();
 const express = require('express');
 const Stripe = require('stripe');
 const QRCode = require('qrcode');
-const nodemailer = require('nodemailer');
 const crypto = require('crypto');
 const { Redis } = require('@upstash/redis');
 
@@ -119,24 +118,46 @@ async function markTicketUsed(code, ticket) {
   // Nel caso in memoria, l'oggetto è già lo stesso riferimento nella Map: nessuna azione ulteriore.
 }
 
-// Configurazione trasporto email via Gmail / Google Workspace.
-// Richiede una "Password per le app" generata dall'account Google (non la password normale).
-// NOTA: su alcuni hosting (Render compreso) la connessione SMTP a Gmail può risultare
-// lenta o bloccata a seconda della porta; usiamo la 465 con TLS diretto (più compatibile
-// con reti restrittive rispetto alla 587 con STARTTLS) e tempi di attesa più ampi.
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_APP_PASSWORD,
-  },
-  family: 4,
-  connectionTimeout: 30000,
-  greetingTimeout: 30000,
-  socketTimeout: 30000,
-});
+// Invio email via SendGrid (API HTTPS, porta 443) invece che via SMTP.
+// Alcuni hosting (Render compreso) bloccano le connessioni SMTP dirette in uscita
+// per prevenire lo spam, indipendentemente dalla porta usata: passando a una API
+// via HTTPS aggiriamo del tutto il problema, perché è lo stesso tipo di traffico
+// di una normale visita a un sito web.
+//
+// Richiede un account gratuito SendGrid con un "Single Sender" verificato
+// (il tuo indirizzo email) — vedi la sezione 1b del README.
+async function sendEmail({ to, subject, html, attachments = [] }) {
+  const payload = {
+    personalizations: [{ to: [{ email: to }] }],
+    from: { email: process.env.SENDER_EMAIL, name: 'Sassari Beer Fest' },
+    subject,
+    content: [{ type: 'text/html', value: html }],
+  };
+
+  if (attachments.length) {
+    payload.attachments = attachments.map((a) => ({
+      content: a.content.toString('base64'),
+      filename: a.filename,
+      type: a.type || 'application/octet-stream',
+      disposition: a.cid ? 'inline' : 'attachment',
+      content_id: a.cid,
+    }));
+  }
+
+  const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.SENDGRID_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`SendGrid ha risposto con errore ${response.status}: ${errorText}`);
+  }
+}
 
 async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, day, quantity }) {
   const ticket = TICKETS[ticketType];
@@ -177,8 +198,7 @@ async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, 
       </div>
     `;
 
-    await transporter.sendMail({
-      from: `"Sassari Beer Fest" <${process.env.GMAIL_USER}>`,
+    await sendEmail({
       to: toEmail,
       subject: `Il tuo Beer Pass — Sassari Beer Fest`,
       html,
@@ -187,6 +207,7 @@ async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, 
           filename: 'qrcode.png',
           content: Buffer.from(qrBase64, 'base64'),
           cid: 'qrcode',
+          type: 'image/png',
         },
       ],
     });
@@ -198,7 +219,7 @@ async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, 
 }
 
 async function sendDailySummaryEmail() {
-  const to = process.env.SUMMARY_EMAIL_TO || process.env.GMAIL_USER;
+  const to = process.env.SUMMARY_EMAIL_TO || process.env.SENDER_EMAIL;
 
   const rowsData = await Promise.all(
     ['1', '2', '3'].map(async (day) => {
@@ -235,8 +256,7 @@ async function sendDailySummaryEmail() {
     </div>
   `;
 
-  await transporter.sendMail({
-    from: `"Sassari Beer Fest" <${process.env.GMAIL_USER}>`,
+  await sendEmail({
     to,
     subject: `Riepilogo vendite Sassari Beer Fest — ${new Date().toLocaleDateString('it-IT')}`,
     html,
@@ -421,19 +441,18 @@ app.get('/test-email', async (req, res) => {
   if (req.query.secret !== process.env.ADMIN_SECRET) {
     return res.status(403).json({ error: 'Non autorizzato.' });
   }
-  const to = req.query.to || process.env.GMAIL_USER;
+  const to = req.query.to || process.env.SENDER_EMAIL;
 
   try {
-    await transporter.sendMail({
-      from: `"Sassari Beer Fest" <${process.env.GMAIL_USER}>`,
+    await sendEmail({
       to,
       subject: 'Test invio email — Sassari Beer Fest',
-      html: '<p>Questa è una mail di prova per verificare la connessione SMTP.</p>',
+      html: '<p>Questa è una mail di prova per verificare l\'invio via SendGrid.</p>',
     });
     res.json({ sent: true });
   } catch (err) {
-    console.error('Errore test email:', err.message, err.code, err.command);
-    res.status(500).json({ error: err.message, code: err.code, command: err.command });
+    console.error('Errore test email:', err.message);
+    res.status(500).json({ error: err.message });
   }
 });
 

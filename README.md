@@ -34,15 +34,38 @@ Sito per la vendita dei Beer Pass del Sassari Beer Fest, con checkout dinamico g
 
 6. Apri il browser su `http://localhost:4242` — il sito è online in locale e i pulsanti "Acquista" ti porteranno al vero Stripe Checkout (in modalità test se usi una chiave `sk_test_`).
 
-## 1b. Configurare l'invio email da Gmail/Google Workspace
+## 1b. Configurare l'invio email (SendGrid)
 
-I biglietti vengono inviati automaticamente via email dal tuo indirizzo Gmail/Workspace, usando una "Password per le app" (più sicura della password normale, e revocabile in ogni momento).
+I biglietti vengono inviati automaticamente via email usando **SendGrid**, un servizio gratuito (100 email/giorno) che invia via API HTTPS. Questo evita i blocchi che alcuni hosting (Render compreso) applicano alle connessioni email dirette (SMTP), indipendentemente da quale account email si usi.
 
-1. Vai su [myaccount.google.com/security](https://myaccount.google.com/security) e assicurati che la **Verifica in due passaggi** sia attiva (obbligatoria per generare la password per le app)
-2. Vai su [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
-3. Crea una nuova password per le app (dai un nome tipo "Sassari Beer Fest")
-4. Copia la password di 16 caratteri generata
-5. Inseriscila come `GMAIL_APP_PASSWORD` nel tuo `.env` (o nelle variabili d'ambiente di Render), insieme a `GMAIL_USER` con il tuo indirizzo email completo
+### 1. Crea un account gratuito
+Vai su **[signup.sendgrid.com](https://signup.sendgrid.com)** e registrati.
+
+### 2. Verifica il tuo indirizzo come "Single Sender"
+Questo passaggio dice a SendGrid che sei davvero il proprietario dell'indirizzo email da cui vuoi inviare i biglietti (basta il tuo indirizzo, non serve possedere un dominio):
+
+1. Nella dashboard SendGrid, vai su **Settings → Sender Authentication**
+2. Cerca **"Single Sender Verification"** e clicca **"Get Started"** (o **"Create New Sender"**)
+3. Compila il modulo con il tuo nome, il tuo indirizzo email (es. la tua Gmail/Workspace) e un indirizzo postale (richiesto dalle normative anti-spam, va bene anche quello di casa/associazione)
+4. Clicca **"Create"**
+5. Controlla la posta di quell'indirizzo: arriva un'email di conferma da SendGrid — clicca il link per verificare
+
+### 3. Crea una chiave API
+1. Vai su **Settings → API Keys**
+2. Clicca **"Create API Key"**
+3. Dai un nome (es. `Sassari Beer Fest`), permessi **"Full Access"** (o almeno "Mail Send")
+4. Clicca **"Create & View"**
+5. Copia subito la chiave (inizia con `SG.`) — SendGrid la mostra una sola volta
+
+### 4. Aggiungi le variabili su Render
+Nel tuo Web Service → Environment:
+
+| Key | Value |
+|---|---|
+| `SENDGRID_API_KEY` | la chiave `SG....` appena copiata |
+| `SENDER_EMAIL` | lo stesso indirizzo email verificato al punto 2 |
+
+Salva — da questo momento l'invio email funziona in modo affidabile, indipendentemente da eventuali blocchi di rete sull'hosting.
 
 ## 1c. Configurare il webhook Stripe
 
@@ -73,8 +96,8 @@ Il sito ha bisogno di un server attivo (per via del backend che parla con Stripe
 4. Nelle variabili d'ambiente del servizio, aggiungi:
    - `STRIPE_SECRET_KEY`
    - `PUBLIC_DOMAIN` (l'URL che Render ti assegna, es. `https://sassari-beer-fest.onrender.com`, senza slash finale)
-   - `GMAIL_USER`
-   - `GMAIL_APP_PASSWORD`
+   - `SENDGRID_API_KEY`
+   - `SENDER_EMAIL`
    - `STRIPE_WEBHOOK_SECRET` (da aggiungere dopo aver configurato il webhook — vedi sezione 1c)
 
 ### Railway.app
@@ -111,7 +134,7 @@ Per ricevere un'email di riepilogo automatica ogni giorno con i posti venduti/ri
 
 ### 1. Aggiungi le variabili su Render
 - `ADMIN_SECRET` — inventa una password lunga e casuale (serve a impedire che chiunque possa attivare il riepilogo)
-- `SUMMARY_EMAIL_TO` — l'indirizzo dove vuoi ricevere il riepilogo (se lo lasci vuoto, userà `GMAIL_USER`)
+- `SUMMARY_EMAIL_TO` — l'indirizzo dove vuoi ricevere il riepilogo (se lo lasci vuoto, userà `SENDER_EMAIL`)
 
 ### 2. Configura un promemoria automatico gratuito
 Il sito da solo non "si ricorda" di inviare l'email ogni giorno — serve un servizio esterno gratuito che lo richiami una volta al giorno. Il più semplice è [cron-job.org](https://cron-job.org):
