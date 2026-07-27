@@ -5,6 +5,7 @@ const Stripe = require('stripe');
 const QRCode = require('qrcode');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
+const { Redis } = require('@upstash/redis');
 
 const app = express();
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
@@ -33,11 +34,90 @@ const DAY_LABELS = {
   '3': 'Giorno 3 — Sabato 3 Ottobre',
 };
 
-// Archivio in memoria dei biglietti emessi, per la verifica all'ingresso.
-// NOTA: su Render (piano free) questo si azzera ad ogni riavvio del servizio.
-// Per un evento reale con molti biglietti conviene sostituirlo con un vero database
-// (es. una piccola tabella Postgres su Render, o Airtable/Google Sheet via API).
-const issuedTickets = new Map(); // codice -> { usato: bool, tipo, giorno, email }
+// Capienza massima per ciascun giorno del festival.
+// Modifica questi numeri se cambia la capienza del luogo.
+const CAPACITY_PER_DAY = {
+  '1': 2000,
+  '2': 2000,
+  '3': 2000,
+};
+
+// Conteggio posti venduti e archivio biglietti — con salvataggio permanente.
+//
+// Se le variabili UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN sono
+// configurate, i dati vengono salvati su un piccolo database esterno gratuito
+// (Upstash Redis), che NON si azzera mai, nemmeno se il server Render si
+// riavvia o viene rifatto il deploy — fondamentale per non perdere mai il
+// conteggio dei biglietti venduti durante l'evento.
+//
+// Se quelle variabili non sono presenti (es. mentre sviluppi in locale senza
+// configurarle), il sito continua a funzionare usando solo la memoria, con lo
+// stesso comportamento di prima (si azzera ad ogni riavvio). Vedi il README
+// per le istruzioni su come creare il database gratuito.
+const usingPersistentStore = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+
+const redis = usingPersistentStore
+  ? new Redis({
+      url: process.env.UPSTASH_REDIS_REST_URL,
+      token: process.env.UPSTASH_REDIS_REST_TOKEN,
+    })
+  : null;
+
+console.log(
+  usingPersistentStore
+    ? 'Conteggio biglietti: salvataggio permanente su Upstash Redis attivo.'
+    : 'Conteggio biglietti: ATTENZIONE, in memoria soltanto (si azzera ad ogni riavvio). Configura Upstash per renderlo permanente — vedi README.'
+);
+
+// Fallback in memoria, usato solo se Upstash non è configurato.
+const memorySoldPerDay = { '1': 0, '2': 0, '3': 0 };
+const memoryTickets = new Map();
+
+async function getSoldForDay(day) {
+  if (usingPersistentStore) {
+    const value = await redis.get(`sold:day:${day}`);
+    return Number(value) || 0;
+  }
+  return memorySoldPerDay[day];
+}
+
+async function addSoldForDay(day, qty) {
+  if (usingPersistentStore) {
+    await redis.incrby(`sold:day:${day}`, qty);
+  } else {
+    memorySoldPerDay[day] += qty;
+  }
+}
+
+async function remainingSeats(day) {
+  const sold = await getSoldForDay(day);
+  return CAPACITY_PER_DAY[day] - sold;
+}
+
+async function saveTicket(code, data) {
+  if (usingPersistentStore) {
+    await redis.set(`ticket:${code}`, JSON.stringify(data));
+  } else {
+    memoryTickets.set(code, data);
+  }
+}
+
+async function getTicket(code) {
+  if (usingPersistentStore) {
+    const raw = await redis.get(`ticket:${code}`);
+    if (!raw) return null;
+    return typeof raw === 'string' ? JSON.parse(raw) : raw;
+  }
+  return memoryTickets.get(code) || null;
+}
+
+async function markTicketUsed(code, ticket) {
+  ticket.usato = true;
+  if (usingPersistentStore) {
+    await redis.set(`ticket:${code}`, JSON.stringify(ticket));
+  }
+  // Nel caso in memoria, l'oggetto è già lo stesso riferimento nella Map: nessuna azione ulteriore.
+}
 
 // Configurazione trasporto email via Gmail / Google Workspace.
 // Richiede una "Password per le app" generata dall'account Google (non la password normale).
@@ -49,7 +129,7 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-async function sendTicketEmail({ toEmail, ticketType, day, quantity }) {
+async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, day, quantity }) {
   const ticket = TICKETS[ticketType];
   const dayLabel = ticketType === 'giornaliero' && day ? DAY_LABELS[day] : null;
 
@@ -59,11 +139,13 @@ async function sendTicketEmail({ toEmail, ticketType, day, quantity }) {
   // così ogni ingresso ha un codice diverso da validare.
   for (let i = 0; i < quantity; i++) {
     const ticketCode = crypto.randomUUID();
-    issuedTickets.set(ticketCode, {
+    await saveTicket(ticketCode, {
       usato: false,
       tipo: ticketType,
       giorno: day || null,
       email: toEmail,
+      nome: nomeCliente || null,
+      dataNascita: dataNascita || null,
     });
 
     const qrDataUrl = await QRCode.toDataURL(ticketCode, { width: 320, margin: 2 });
@@ -73,10 +155,15 @@ async function sendTicketEmail({ toEmail, ticketType, day, quantity }) {
       <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto;">
         <h1 style="color:#12203a;">Sassari Beer Fest</h1>
         <h2 style="color:#b5651d;">${ticket.name}</h2>
+        ${nomeCliente ? `<p><strong>Intestato a:</strong> ${nomeCliente}</p>` : ''}
+        ${dataNascita ? `<p><strong>Data di nascita:</strong> ${dataNascita}</p>` : ''}
         ${dayLabel ? `<p><strong>${dayLabel}</strong></p>` : '<p><strong>Valido tutti e 3 i giorni</strong></p>'}
         <p>Mostra questo QR code all'ingresso:</p>
         <img src="cid:qrcode" alt="QR code biglietto" style="width:240px;height:240px;" />
         <p style="font-size:12px;color:#888;">Codice biglietto: ${ticketCode}</p>
+        <p style="margin-top:24px;padding:12px;background:#fdf3e3;border-left:3px solid #d4a02a;font-size:14px;">
+          ⚠️ L'ingresso è riservato ai maggiorenni. Presentati con un documento d'identità valido: verrà controllato all'ingresso.
+        </p>
         <p style="margin-top:24px;">Ti aspettiamo!</p>
       </div>
     `;
@@ -101,6 +188,52 @@ async function sendTicketEmail({ toEmail, ticketType, day, quantity }) {
   return emailsSent;
 }
 
+async function sendDailySummaryEmail() {
+  const to = process.env.SUMMARY_EMAIL_TO || process.env.GMAIL_USER;
+
+  const rowsData = await Promise.all(
+    ['1', '2', '3'].map(async (day) => {
+      const venduti = await getSoldForDay(day);
+      const rimanenti = CAPACITY_PER_DAY[day] - venduti;
+      return { day, venduti, rimanenti };
+    })
+  );
+
+  const rows = rowsData
+    .map(
+      ({ day, venduti, rimanenti }) => `<tr>
+        <td style="padding:6px 12px;border-bottom:1px solid #eee;">${DAY_LABELS[day]}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #eee;text-align:right;">${venduti}</td>
+        <td style="padding:6px 12px;border-bottom:1px solid #eee;text-align:right;">${rimanenti}</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `
+    <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto;">
+      <h1 style="color:#12203a;">Sassari Beer Fest — Riepilogo vendite</h1>
+      <p style="color:#888;font-size:13px;">Aggiornato al ${new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' })}</p>
+      <table style="width:100%;border-collapse:collapse;margin-top:16px;">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding:6px 12px;border-bottom:2px solid #12203a;">Giorno</th>
+            <th style="text-align:right;padding:6px 12px;border-bottom:2px solid #12203a;">Venduti</th>
+            <th style="text-align:right;padding:6px 12px;border-bottom:2px solid #12203a;">Posti rimanenti</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  `;
+
+  await transporter.sendMail({
+    from: `"Sassari Beer Fest" <${process.env.GMAIL_USER}>`,
+    to,
+    subject: `Riepilogo vendite Sassari Beer Fest — ${new Date().toLocaleDateString('it-IT')}`,
+    html,
+  });
+}
+
 // La rotta webhook richiede il body "grezzo" (non JSON-parsato) per poter verificare
 // la firma di Stripe, quindi va dichiarata PRIMA di express.json().
 app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -118,14 +251,30 @@ app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res)
     const session = event.data.object;
     const email = session.customer_details?.email;
     const { ticketType, day, quantity } = session.metadata || {};
+    const qty = parseInt(quantity, 10) || 1;
+
+    // Il nome e la data di nascita del cliente arrivano come "custom field" del Checkout Stripe.
+    const nomeField = (session.custom_fields || []).find((f) => f.key === 'nome_cliente');
+    const nomeCliente = nomeField?.text?.value || null;
+    const dataNascitaField = (session.custom_fields || []).find((f) => f.key === 'data_nascita');
+    const dataNascita = dataNascitaField?.text?.value || null;
+
+    // Aggiorniamo il conteggio posti venduti per il/i giorno/i interessato/i.
+    if (ticketType === 'tre_giorni') {
+      await Promise.all(['1', '2', '3'].map((d) => addSoldForDay(d, qty)));
+    } else if (ticketType === 'giornaliero' && day) {
+      await addSoldForDay(day, qty);
+    }
 
     if (email && ticketType) {
       try {
         await sendTicketEmail({
           toEmail: email,
+          nomeCliente,
+          dataNascita,
           ticketType,
           day,
-          quantity: parseInt(quantity, 10) || 1,
+          quantity: qty,
         });
         console.log(`Biglietto/i inviati a ${email}`);
       } catch (err) {
@@ -151,6 +300,22 @@ app.post('/create-checkout-session', async (req, res) => {
 
     const qty = Number.isInteger(quantity) && quantity > 0 && quantity <= 10 ? quantity : 1;
 
+    // Controllo capienza prima di aprire il pagamento, per non vendere oltre il limite.
+    if (ticketType === 'giornaliero') {
+      if (!day || !DAY_LABELS[day]) {
+        return res.status(400).json({ error: 'Giorno non valido.' });
+      }
+      if ((await remainingSeats(day)) < qty) {
+        return res.status(409).json({ error: `Posti esauriti per ${DAY_LABELS[day]}.` });
+      }
+    } else if (ticketType === 'tre_giorni') {
+      const [r1, r2, r3] = await Promise.all([remainingSeats('1'), remainingSeats('2'), remainingSeats('3')]);
+      const minRemaining = Math.min(r1, r2, r3);
+      if (minRemaining < qty) {
+        return res.status(409).json({ error: 'Posti esauriti per il pass 3 giorni.' });
+      }
+    }
+
     // Per il pass giornaliero il cliente sceglie il giorno; lo aggiungiamo al nome
     // del prodotto così risulta chiaro sia nel checkout che nella ricevuta.
     let productName = ticket.name;
@@ -174,6 +339,23 @@ app.post('/create-checkout-session', async (req, res) => {
           quantity: qty,
         },
       ],
+      // Chiediamo nome/cognome e data di nascita, così il biglietto risulta nominativo
+      // e possiamo verificare l'età all'ingresso (controllo documento in loco).
+      custom_fields: [
+        {
+          key: 'nome_cliente',
+          label: { type: 'custom', custom: 'Nome e Cognome (per il biglietto)' },
+          type: 'text',
+          optional: false,
+        },
+        {
+          key: 'data_nascita',
+          label: { type: 'custom', custom: 'Data di nascita (GG/MM/AAAA)' },
+          type: 'text',
+          text: { minimum_length: 8, maximum_length: 10 },
+          optional: false,
+        },
+      ],
       metadata: {
         ticketType,
         day: day || '',
@@ -192,9 +374,9 @@ app.post('/create-checkout-session', async (req, res) => {
 
 // Endpoint semplice per verificare/validare un biglietto all'ingresso.
 // Uso: GET /verify-ticket?code=XXXX  → segna il biglietto come usato se è la prima volta.
-app.get('/verify-ticket', (req, res) => {
+app.get('/verify-ticket', async (req, res) => {
   const { code } = req.query;
-  const ticket = issuedTickets.get(code);
+  const ticket = await getTicket(code);
 
   if (!ticket) {
     return res.status(404).json({ valid: false, message: 'Biglietto non trovato.' });
@@ -203,8 +385,25 @@ app.get('/verify-ticket', (req, res) => {
     return res.status(409).json({ valid: false, message: 'Biglietto già utilizzato.' });
   }
 
-  ticket.usato = true;
+  await markTicketUsed(code, ticket);
   res.json({ valid: true, message: 'Biglietto valido — ingresso consentito.', dettagli: ticket });
+});
+
+// Invia l'email di riepilogo vendite. Protetto da una password semplice (ADMIN_SECRET)
+// così solo tu puoi attivarlo. Pensato per essere richiamato una volta al giorno da un
+// servizio esterno gratuito di cron (es. cron-job.org) — vedi il README per la configurazione.
+app.get('/send-daily-summary', async (req, res) => {
+  if (req.query.secret !== process.env.ADMIN_SECRET) {
+    return res.status(403).json({ error: 'Non autorizzato.' });
+  }
+
+  try {
+    await sendDailySummaryEmail();
+    res.json({ sent: true });
+  } catch (err) {
+    console.error('Errore invio riepilogo giornaliero:', err.message);
+    res.status(500).json({ error: 'Errore nell\'invio del riepilogo.' });
+  }
 });
 
 app.listen(PORT, () => {

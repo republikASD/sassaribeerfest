@@ -98,8 +98,67 @@ https://IL-TUO-DOMINIO/verify-ticket?code=IL-CODICE-DEL-QR
 
 La risposta dice se il biglietto è valido, già usato, o inesistente, e segna automaticamente come "usato" il biglietto al primo controllo.
 
-⚠️ Questo sistema tiene i biglietti in memoria: se il server Render si riavvia (capita di tanto in tanto sul piano gratuito, o ad ogni nuovo deploy), l'elenco dei biglietti già usati si azzera. Per un controllo affidabile su grandi numeri conviene, più avanti, collegare un vero database — se ti serve, possiamo aggiungerlo.
+⚠️ Questo sistema tiene i biglietti in memoria per impostazione predefinita: se il server Render si riavvia, l'elenco dei biglietti già usati si azzera. Vedi la sezione 7 per collegare un database gratuito e risolvere definitivamente il problema.
 
+
+## 6. Capienza massima e riepilogo vendite giornaliero
+
+Il sito blocca automaticamente la vendita quando si raggiunge la capienza massima impostata per ciascun giorno (attualmente 2000 posti/giorno — modificabile in `server.js` nell'oggetto `CAPACITY_PER_DAY`). Il Beer Pass 3 Giorni consuma un posto da tutti e 3 i giorni contemporaneamente.
+
+⚠️ Anche questo conteggio vive in memoria per impostazione predefinita e si azzera se il servizio si riavvia. Vedi la sezione 7 per renderlo permanente con un database gratuito.
+
+Per ricevere un'email di riepilogo automatica ogni giorno con i posti venduti/rimanenti per ciascuna giornata:
+
+### 1. Aggiungi le variabili su Render
+- `ADMIN_SECRET` — inventa una password lunga e casuale (serve a impedire che chiunque possa attivare il riepilogo)
+- `SUMMARY_EMAIL_TO` — l'indirizzo dove vuoi ricevere il riepilogo (se lo lasci vuoto, userà `GMAIL_USER`)
+
+### 2. Configura un promemoria automatico gratuito
+Il sito da solo non "si ricorda" di inviare l'email ogni giorno — serve un servizio esterno gratuito che lo richiami una volta al giorno. Il più semplice è [cron-job.org](https://cron-job.org):
+
+1. Crea un account gratuito su [cron-job.org](https://cron-job.org)
+2. Crea un nuovo cron job con questo URL (sostituendo `LA-TUA-PASSWORD` con il valore che hai messo in `ADMIN_SECRET`):
+   ```
+   https://sassaribeerfest.onrender.com/send-daily-summary?secret=LA-TUA-PASSWORD
+   ```
+3. Imposta l'orario che preferisci (es. ogni giorno alle 20:00)
+4. Salva
+
+Da quel momento riceverai un'email di riepilogo automatica ogni giorno all'orario scelto.
+
+## 7. Non perdere mai il conteggio dei biglietti (database gratuito)
+
+Per impostazione predefinita, il conteggio dei posti venduti e i biglietti emessi vengono tenuti in memoria — comodo per iniziare, ma si azzera se il server Render si riavvia. Per un evento reale con soldi veri in gioco, conviene collegare un piccolo database gratuito che conserva tutto per sempre: **Upstash Redis**.
+
+### 1. Crea un account gratuito
+Vai su **[upstash.com](https://upstash.com)** e registrati (puoi usare il tuo account Google).
+
+### 2. Crea un database
+1. Nella dashboard, clicca **Create Database**
+2. Dai un nome, es. `sassari-beer-fest`
+3. Scegli una regione vicina all'Europa (es. `eu-west-1` o simile)
+4. Lascia le altre impostazioni predefinite e crea
+
+### 3. Copia le due chiavi di accesso
+Nella pagina del database appena creato, cerca la sezione **REST API** (a volte sotto "Details" o scorrendo in basso). Troverai due valori:
+- **UPSTASH_REDIS_REST_URL**
+- **UPSTASH_REDIS_REST_TOKEN**
+
+Copia entrambi.
+
+### 4. Aggiungili su Render
+Nel tuo Web Service → Environment, aggiungi:
+
+| Key | Value |
+|---|---|
+| `UPSTASH_REDIS_REST_URL` | il valore copiato |
+| `UPSTASH_REDIS_REST_TOKEN` | il valore copiato |
+
+Salva — da questo momento, il conteggio biglietti e l'elenco dei biglietti emessi vengono salvati in modo permanente, anche se il server Render si riavvia o viene rifatto un deploy.
+
+⚠️ Il piano gratuito di Upstash ha un limite di richieste giornaliere generoso (decine di migliaia), più che sufficiente per un evento di questa scala.
+
+Se non configuri queste due variabili, il sito continua a funzionare normalmente, ma torna al comportamento precedente (conteggio in memoria, che si azzera ad ogni riavvio).
 
 ## Nota di sicurezza
 

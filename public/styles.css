@@ -399,6 +399,18 @@ h1, h2, .pass-label, .eyebrow, .hero-dates {
   font-weight: 600;
 }
 
+.age-notice {
+  max-width: 560px;
+  margin: 32px auto 0;
+  text-align: center;
+  color: #12203a;
+  font-size: 14px;
+  padding: 12px 20px;
+  background: #fdf3e3;
+  border: 1px solid #d4a02a;
+  border-radius: 6px;
+}
+
 /* INFO */
 
 .info {

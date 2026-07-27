@@ -28,7 +28,7 @@ document.querySelectorAll('.btn-buy').forEach((button) => {
 
       window.location.href = data.url;
     } catch (err) {
-      errorEl.textContent = 'Non è stato possibile avviare il pagamento. Riprova tra poco.';
+      errorEl.textContent = err.message || 'Non è stato possibile avviare il pagamento. Riprova tra poco.';
       errorEl.hidden = false;
       button.disabled = false;
       button.textContent = originalText;
