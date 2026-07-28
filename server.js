@@ -452,7 +452,10 @@ app.get('/test-email', async (req, res) => {
     res.json({ sent: true });
   } catch (err) {
     console.error('Errore test email:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      error: err.message,
+      senderEmailUsato: JSON.stringify(process.env.SENDER_EMAIL),
+    });
   }
 });
 
