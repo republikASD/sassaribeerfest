@@ -65,12 +65,11 @@
   </div>
 
   <div class="card hidden" id="scan-card">
-    <button onclick="avviaScanner()">📷 Scansiona e servi 1 birra</button>
+    <button onclick="avviaScanner()">📷 Scansiona QR code</button>
     <div id="reader" class="hidden"></div>
     <label style="display:block; margin-top:12px;">Oppure inserisci il codice manualmente</label>
     <input type="text" id="manual-code" placeholder="Codice biglietto">
-    <button class="secondary" onclick="cercaCodiceManuale()">Servi 1 birra</button>
-    <button class="secondary" onclick="controllaSaldoManuale()">Controlla saldo (senza servire)</button>
+    <button class="secondary" onclick="cercaCodiceManuale()">Cerca</button>
     <p id="scan-error" class="error hidden"></p>
   </div>
 
@@ -82,7 +81,7 @@
       <p>Birre incluse rimanenti: <strong id="t-birre">—</strong></p>
       <p>Credito extra: <strong id="t-credito">—</strong></p>
     </div>
-    <button onclick="serviBirra()">🍺 Servi un'altra birra</button>
+    <button onclick="serviBirra()">🍺 Conferma — Servi 1 birra</button>
     <button class="secondary" onclick="nuovaScansione()">↺ Nuovo biglietto</button>
     <p id="azione-msg" class="hidden"></p>
   </div>
@@ -114,7 +113,7 @@
       (decodedText) => {
         html5QrCode.stop().then(() => { readerEl.classList.add('hidden'); });
         currentCode = decodedText;
-        serviBirraCode(decodedText);
+        controllaSaldo(decodedText);
       },
       () => {}
     ).catch((err) => {
@@ -126,13 +125,6 @@
     const code = document.getElementById('manual-code').value.trim();
     if (!code) return;
     currentCode = code;
-    serviBirraCode(code);
-  }
-
-  function controllaSaldoManuale() {
-    const code = document.getElementById('manual-code').value.trim();
-    if (!code) return;
-    currentCode = code;
     controllaSaldo(code);
   }
 
@@ -140,27 +132,6 @@
     const el = document.getElementById('scan-error');
     el.textContent = msg;
     el.classList.remove('hidden');
-  }
-
-  // Scansione/inserimento codice → serve automaticamente 1 birra (flusso principale al banco).
-  async function serviBirraCode(code) {
-    document.getElementById('scan-error').classList.add('hidden');
-    try {
-      const res = await fetch('/staff/serve-beer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, secret: SECRET }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showScanError(data.error || 'Biglietto non trovato o credito insufficiente.');
-        if (data.ticket) mostraBiglietto(data.ticket, false);
-        return;
-      }
-      mostraBiglietto(data.ticket, true);
-    } catch (err) {
-      showScanError('Errore di connessione. Riprova.');
-    }
   }
 
   // Solo controllo saldo, senza scalare nessuna birra.

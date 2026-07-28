@@ -131,7 +131,7 @@ Sono due pagine separate, pensate per due postazioni fisiche diverse (o due pers
 ```
 https://sassaribeerfest.onrender.com/staff-birre.html
 ```
-Chi lavora qui **scansiona il QR code del cliente e la birra viene servita/scalata automaticamente** (prima dalle birre incluse nel pass, poi dal credito extra se già esaurite, al prezzo di una birra extra — attualmente €5, modificabile in `server.js` nella costante `PREZZO_BIRRA_EXTRA_CENTS`). C'è anche un pulsante per controllare solo il saldo senza servire nulla.
+Chi lavora qui **scansiona il QR code del cliente** (o inserisce il codice a mano) e vede subito nome, birre incluse rimanenti e credito extra — poi conferma con un tocco su **"Conferma — Servi 1 birra"**, che scala prima dalle birre incluse nel pass, poi (se esaurite) dal credito, al prezzo di una birra extra (attualmente €5, modificabile in `server.js` nella costante `PREZZO_BIRRA_EXTRA_CENTS`). La conferma esplicita evita che una scansione accidentale o una prova ripetuta scali birre/credito per errore.
 
 ### Banco Ricariche
 ```
