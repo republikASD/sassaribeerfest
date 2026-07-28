@@ -194,6 +194,9 @@ async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, 
         <p style="margin-top:24px;padding:12px;background:#fdf3e3;border-left:3px solid #d4a02a;font-size:14px;">
           ⚠️ L'ingresso è riservato ai maggiorenni. Presentati con un documento d'identità valido: verrà controllato all'ingresso.
         </p>
+        <p style="margin-top:16px;font-size:13px;color:#888;">
+          Non trovi questa email? Controlla anche nella cartella Spam/Posta indesiderata.
+        </p>
         <p style="margin-top:24px;">Ti aspettiamo!</p>
       </div>
     `;
