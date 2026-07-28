@@ -123,6 +123,22 @@ La risposta dice se il biglietto è valido, già usato, o inesistente, e segna a
 
 ⚠️ Questo sistema tiene i biglietti in memoria per impostazione predefinita: se il server Render si riavvia, l'elenco dei biglietti già usati si azzera. Vedi la sezione 7 per collegare un database gratuito e risolvere definitivamente il problema.
 
+## 5b. Banco birre e ricariche (per lo staff)
+
+Per gestire le birre incluse nel pass e le ricariche di credito per birre extra, apri da telefono o tablet (con connessione internet) questo indirizzo:
+
+```
+https://sassaribeerfest.onrender.com/staff.html
+```
+
+La prima volta ti chiederà la password — usa lo stesso valore di `ADMIN_SECRET`. Da lì puoi:
+- **Scansionare il QR code** del cliente con la fotocamera (o inserire il codice a mano)
+- Vedere quante birre incluse gli restano e quanto credito extra ha
+- Cliccare **"Servi 1 birra"** — scala automaticamente prima dalle birre incluse nel pass, poi (se esaurite) dal credito, al prezzo di una birra extra (attualmente €5, modificabile in `server.js` nella costante `PREZZO_BIRRA_EXTRA_CENTS`)
+- Ricaricare credito quando il cliente vuole comprare birre oltre a quelle incluse
+
+Ogni Beer Pass Giornaliero include 3 birre; il Pass 3 Giorni ne include 9 in totale (3 al giorno x 3 giorni), consumabili liberamente durante l'evento senza vincolo di giorno specifico.
+
 
 ## 6. Capienza massima e riepilogo vendite giornaliero
 

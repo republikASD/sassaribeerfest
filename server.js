@@ -41,6 +41,19 @@ const CAPACITY_PER_DAY = {
   '3': 2000,
 };
 
+// Birre incluse in ciascun tipo di biglietto (usate dal lettore QR al banco birre).
+// Per il pass 3 giorni, le 3 birre/giorno x 3 giorni sono conteggiate come un unico
+// totale di 9, consumabile liberamente durante l'evento (più semplice da gestire al
+// banco senza dover verificare ogni volta quale giorno sta usando il cliente).
+const BIRRE_INCLUSE = {
+  giornaliero: 3,
+  tre_giorni: 9,
+};
+
+// Prezzo di una birra extra, oltre quelle incluse nel pass, pagata col credito
+// ricaricato al banco. Modifica qui se cambia il prezzo.
+const PREZZO_BIRRA_EXTRA_CENTS = 500; // €5,00
+
 // Conteggio posti venduti e archivio biglietti — con salvataggio permanente.
 //
 // Se le variabili UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN sono
@@ -176,6 +189,9 @@ async function sendTicketEmail({ toEmail, nomeCliente, dataNascita, ticketType, 
       email: toEmail,
       nome: nomeCliente || null,
       dataNascita: dataNascita || null,
+      birreIncluse: BIRRE_INCLUSE[ticketType] || 0,
+      birreUsate: 0,
+      creditoCents: 0,
     });
 
     const qrDataUrl = await QRCode.toDataURL(ticketCode, { width: 320, margin: 2 });
@@ -402,6 +418,75 @@ app.post('/create-checkout-session', async (req, res) => {
     console.error('Errore creazione sessione Stripe:', err.message);
     res.status(500).json({ error: 'Errore nella creazione del pagamento. Riprova più tardi.' });
   }
+});
+
+// --- Endpoint per lo staff al banco (birre e ricariche) ---
+// Tutti protetti dalla stessa password ADMIN_SECRET, passata come "secret".
+
+function checkStaffAuth(req, res) {
+  const secret = req.query.secret || req.body?.secret;
+  if (secret !== process.env.ADMIN_SECRET) {
+    res.status(403).json({ error: 'Non autorizzato.' });
+    return false;
+  }
+  return true;
+}
+
+// Restituisce i dettagli di un biglietto: nome, tipo, birre rimanenti, credito.
+app.get('/staff/ticket-info', async (req, res) => {
+  if (!checkStaffAuth(req, res)) return;
+
+  const ticket = await getTicket(req.query.code);
+  if (!ticket) {
+    return res.status(404).json({ error: 'Biglietto non trovato.' });
+  }
+  res.json({ ok: true, ticket });
+});
+
+// Segna una birra come servita: scala prima dalle birre incluse nel pass,
+// poi (se esaurite) dal credito ricaricato, al prezzo di una birra extra.
+app.post('/staff/serve-beer', async (req, res) => {
+  if (!checkStaffAuth(req, res)) return;
+
+  const { code } = req.body;
+  const ticket = await getTicket(code);
+  if (!ticket) {
+    return res.status(404).json({ error: 'Biglietto non trovato.' });
+  }
+
+  if (ticket.birreUsate < ticket.birreIncluse) {
+    ticket.birreUsate += 1;
+  } else if (ticket.creditoCents >= PREZZO_BIRRA_EXTRA_CENTS) {
+    ticket.creditoCents -= PREZZO_BIRRA_EXTRA_CENTS;
+  } else {
+    return res.status(409).json({
+      error: 'Birre incluse esaurite e credito insufficiente per una birra extra.',
+      ticket,
+    });
+  }
+
+  await saveTicket(code, ticket);
+  res.json({ ok: true, ticket });
+});
+
+// Aggiunge credito al biglietto (il cliente paga in contanti/carta al banco ricariche).
+app.post('/staff/recharge', async (req, res) => {
+  if (!checkStaffAuth(req, res)) return;
+
+  const { code, importoEuro } = req.body;
+  const importo = Number(importoEuro);
+  if (!importo || importo <= 0) {
+    return res.status(400).json({ error: 'Importo non valido.' });
+  }
+
+  const ticket = await getTicket(code);
+  if (!ticket) {
+    return res.status(404).json({ error: 'Biglietto non trovato.' });
+  }
+
+  ticket.creditoCents += Math.round(importo * 100);
+  await saveTicket(code, ticket);
+  res.json({ ok: true, ticket });
 });
 
 // Endpoint semplice per verificare/validare un biglietto all'ingresso.
