@@ -167,37 +167,27 @@ Da quel momento riceverai un'email di riepilogo automatica ogni giorno all'orari
 
 ## 7. Non perdere mai il conteggio dei biglietti (database gratuito)
 
-Per impostazione predefinita, il conteggio dei posti venduti e i biglietti emessi vengono tenuti in memoria — comodo per iniziare, ma si azzera se il server Render si riavvia. Per un evento reale con soldi veri in gioco, conviene collegare un piccolo database gratuito che conserva tutto per sempre: **Upstash Redis**.
+Per impostazione predefinita, il conteggio dei posti venduti, i biglietti emessi e le birre/crediti al banco vengono tenuti in memoria — comodo per iniziare, ma si azzera se il server Render si riavvia (capita ad ogni redeploy). Per un evento reale, conviene collegare un piccolo database gratuito che conserva tutto per sempre. La buona notizia: **puoi crearlo direttamente su Render, senza bisogno di registrarti altrove.**
 
-### 1. Crea un account gratuito
-Vai su **[upstash.com](https://upstash.com)** e registrati (puoi usare il tuo account Google).
+### 1. Crea il database
+1. Sulla dashboard di Render, clicca **"New"** (di solito in alto) → cerca **"Key Value"** (il database Redis di Render)
+2. Dai un nome, es. `sassari-beer-fest-db`
+3. Scegli il piano **Free**
+4. Crea
 
-### 2. Crea un database
-1. Nella dashboard, clicca **Create Database**
-2. Dai un nome, es. `sassari-beer-fest`
-3. Scegli una regione vicina all'Europa (es. `eu-west-1` o simile)
-4. Lascia le altre impostazioni predefinite e crea
+### 2. Collega il database al tuo Web Service
+Questo è il passaggio più importante — un database creato da solo non basta, va **collegato**:
+1. Vai sul tuo Web Service **sassaribeerfest** → **Environment**
+2. Cerca un'opzione per collegare una risorsa Render esistente (es. **"Add from Render Resource"**, o simile) e seleziona il database appena creato
+3. Se questa opzione non è disponibile nella tua versione dell'interfaccia, vai invece sulla pagina del database **sassari-beer-fest-db** stesso, cerca la sezione **"Connect"** o **"Info"**, e copia la stringa **"Internal Connection String"** (inizia con `redis://` o `rediss://`)
+4. Torna sul Web Service → Environment → **Add Environment Variable** → Key: `REDIS_URL`, Value: la stringa copiata
 
-### 3. Copia le due chiavi di accesso
-Nella pagina del database appena creato, cerca la sezione **REST API** (a volte sotto "Details" o scorrendo in basso). Troverai due valori:
-- **UPSTASH_REDIS_REST_URL**
-- **UPSTASH_REDIS_REST_TOKEN**
+### 3. Salva
+Render farà un nuovo deploy automatico. Da questo momento, il conteggio biglietti, le birre e i crediti vengono salvati in modo permanente, anche se il server si riavvia o viene rifatto un deploy.
 
-Copia entrambi.
+⚠️ Il piano gratuito ("Free") del database Key Value di Render ha una capacità limitata (pochi MB), ma più che sufficiente per i dati di questo sito (poche migliaia di biglietti/numeri).
 
-### 4. Aggiungili su Render
-Nel tuo Web Service → Environment, aggiungi:
-
-| Key | Value |
-|---|---|
-| `UPSTASH_REDIS_REST_URL` | il valore copiato |
-| `UPSTASH_REDIS_REST_TOKEN` | il valore copiato |
-
-Salva — da questo momento, il conteggio biglietti e l'elenco dei biglietti emessi vengono salvati in modo permanente, anche se il server Render si riavvia o viene rifatto un deploy.
-
-⚠️ Il piano gratuito di Upstash ha un limite di richieste giornaliere generoso (decine di migliaia), più che sufficiente per un evento di questa scala.
-
-Se non configuri queste due variabili, il sito continua a funzionare normalmente, ma torna al comportamento precedente (conteggio in memoria, che si azzera ad ogni riavvio).
+Se non colleghi questa variabile, il sito continua a funzionare normalmente, ma torna al comportamento in memoria (si azzera ad ogni riavvio).
 
 ## Nota di sicurezza
 

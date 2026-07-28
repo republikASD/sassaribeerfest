@@ -4,7 +4,7 @@ const express = require('express');
 const Stripe = require('stripe');
 const QRCode = require('qrcode');
 const crypto = require('crypto');
-const { Redis } = require('@upstash/redis');
+const Redis = require('ioredis');
 
 const app = express();
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
@@ -56,29 +56,27 @@ const PREZZO_BIRRA_EXTRA_CENTS = 500; // €5,00
 
 // Conteggio posti venduti e archivio biglietti — con salvataggio permanente.
 //
-// Se le variabili UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN sono
-// configurate, i dati vengono salvati su un piccolo database esterno gratuito
-// (Upstash Redis), che NON si azzera mai, nemmeno se il server Render si
-// riavvia o viene rifatto il deploy — fondamentale per non perdere mai il
-// conteggio dei biglietti venduti durante l'evento.
+// Se la variabile REDIS_URL è configurata (creando un database "Key Value" gratuito
+// direttamente su Render, senza bisogno di servizi esterni), i dati vengono salvati
+// permanentemente e NON si perdono mai, nemmeno se il server Render si riavvia o
+// viene rifatto il deploy — fondamentale per non perdere mai il conteggio dei
+// biglietti, delle birre e dei crediti durante l'evento.
 //
-// Se quelle variabili non sono presenti (es. mentre sviluppi in locale senza
-// configurarle), il sito continua a funzionare usando solo la memoria, con lo
-// stesso comportamento di prima (si azzera ad ogni riavvio). Vedi il README
-// per le istruzioni su come creare il database gratuito.
-const usingPersistentStore = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+// Se quella variabile non è presente, il sito continua a funzionare usando solo la
+// memoria (si azzera ad ogni riavvio). Vedi il README per come creare il database
+// gratuito direttamente su Render.
+const usingPersistentStore = Boolean(process.env.REDIS_URL);
 
-const redis = usingPersistentStore
-  ? new Redis({
-      url: process.env.UPSTASH_REDIS_REST_URL,
-      token: process.env.UPSTASH_REDIS_REST_TOKEN,
-    })
-  : null;
+const redis = usingPersistentStore ? new Redis(process.env.REDIS_URL) : null;
+
+if (redis) {
+  redis.on('error', (err) => console.error('Errore connessione Redis:', err.message));
+}
 
 console.log(
   usingPersistentStore
-    ? 'Conteggio biglietti: salvataggio permanente su Upstash Redis attivo.'
-    : 'Conteggio biglietti: ATTENZIONE, in memoria soltanto (si azzera ad ogni riavvio). Configura Upstash per renderlo permanente — vedi README.'
+    ? 'Conteggio biglietti: salvataggio permanente su Redis (Render Key Value) attivo.'
+    : 'Conteggio biglietti: ATTENZIONE, in memoria soltanto (si azzera ad ogni riavvio). Configura il database Redis su Render per renderlo permanente — vedi README.'
 );
 
 // Fallback in memoria, usato solo se Upstash non è configurato.
