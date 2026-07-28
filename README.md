@@ -125,17 +125,19 @@ La risposta dice se il biglietto è valido, già usato, o inesistente, e segna a
 
 ## 5b. Banco birre e ricariche (per lo staff)
 
-Per gestire le birre incluse nel pass e le ricariche di credito per birre extra, apri da telefono o tablet (con connessione internet) questo indirizzo:
+Sono due pagine separate, pensate per due postazioni fisiche diverse (o due persone diverse) durante l'evento. Entrambe da telefono o tablet (con connessione internet), password = valore di `ADMIN_SECRET`.
 
+### Banco Birre
 ```
-https://sassaribeerfest.onrender.com/staff.html
+https://sassaribeerfest.onrender.com/staff-birre.html
 ```
+Chi lavora qui **scansiona il QR code del cliente e la birra viene servita/scalata automaticamente** (prima dalle birre incluse nel pass, poi dal credito extra se già esaurite, al prezzo di una birra extra — attualmente €5, modificabile in `server.js` nella costante `PREZZO_BIRRA_EXTRA_CENTS`). C'è anche un pulsante per controllare solo il saldo senza servire nulla.
 
-La prima volta ti chiederà la password — usa lo stesso valore di `ADMIN_SECRET`. Da lì puoi:
-- **Scansionare il QR code** del cliente con la fotocamera (o inserire il codice a mano)
-- Vedere quante birre incluse gli restano e quanto credito extra ha
-- Cliccare **"Servi 1 birra"** — scala automaticamente prima dalle birre incluse nel pass, poi (se esaurite) dal credito, al prezzo di una birra extra (attualmente €5, modificabile in `server.js` nella costante `PREZZO_BIRRA_EXTRA_CENTS`)
-- Ricaricare credito quando il cliente vuole comprare birre oltre a quelle incluse
+### Banco Ricariche
+```
+https://sassaribeerfest.onrender.com/staff-ricariche.html
+```
+Chi lavora qui **cerca il biglietto (scansione o codice manuale) e aggiunge credito** quando il cliente vuole comprare birre oltre a quelle incluse nel pass. Questa pagina non serve birre, solo ricariche.
 
 Ogni Beer Pass Giornaliero include 3 birre; il Pass 3 Giorni ne include 9 in totale (3 al giorno x 3 giorni), consumabili liberamente durante l'evento senza vincolo di giorno specifico.
 

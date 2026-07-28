@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Banco Birre — Sassari Beer Fest</title>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, Inter, sans-serif;
+    background: #12203a;
+    color: #fff;
+    margin: 0;
+    padding: 16px;
+    max-width: 480px;
+    margin-inline: auto;
+  }
+  h1 { font-size: 1.3rem; margin-bottom: 4px; }
+  .card {
+    background: #1b2c4d;
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 16px;
+  }
+  input {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+    font-size: 1rem;
+    margin-bottom: 8px;
+  }
+  button {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    background: #d4a02a;
+    color: #12203a;
+    font-weight: 700;
+    font-size: 1rem;
+    margin-top: 8px;
+    cursor: pointer;
+  }
+  button.secondary { background: #3a4d70; color: #fff; }
+  button:disabled { background: #555; cursor: wait; }
+  #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 12px; }
+  .ticket-info p { margin: 4px 0; }
+  .ticket-info .big { font-size: 1.4rem; font-weight: 700; color: #d4a02a; }
+  .error { color: #ff8080; font-weight: 600; margin-top: 8px; }
+  .success { color: #8fdc8f; font-weight: 600; margin-top: 8px; }
+  .hidden { display: none; }
+  label { font-size: 0.85rem; color: #ccc; }
+</style>
+</head>
+<body>
+
+  <h1>🍺 Banco Birre — Sassari Beer Fest</h1>
+
+  <div class="card" id="login-card">
+    <label>Password staff</label>
+    <input type="password" id="secret-input" placeholder="Password">
+    <button onclick="salvaPassword()">Entra</button>
+  </div>
+
+  <div class="card hidden" id="scan-card">
+    <button onclick="avviaScanner()">📷 Scansiona e servi 1 birra</button>
+    <div id="reader" class="hidden"></div>
+    <label style="display:block; margin-top:12px;">Oppure inserisci il codice manualmente</label>
+    <input type="text" id="manual-code" placeholder="Codice biglietto">
+    <button class="secondary" onclick="cercaCodiceManuale()">Servi 1 birra</button>
+    <button class="secondary" onclick="controllaSaldoManuale()">Controlla saldo (senza servire)</button>
+    <p id="scan-error" class="error hidden"></p>
+  </div>
+
+  <div class="card hidden" id="ticket-card">
+    <div class="ticket-info">
+      <p class="big" id="t-nome">—</p>
+      <p id="t-tipo">—</p>
+      <p id="t-giorno">—</p>
+      <p>Birre incluse rimanenti: <strong id="t-birre">—</strong></p>
+      <p>Credito extra: <strong id="t-credito">—</strong></p>
+    </div>
+    <button onclick="serviBirra()">🍺 Servi un'altra birra</button>
+    <button class="secondary" onclick="nuovaScansione()">↺ Nuovo biglietto</button>
+    <p id="azione-msg" class="hidden"></p>
+  </div>
+
+<script>
+  let SECRET = sessionStorage.getItem('staffSecret') || '';
+  let currentCode = null;
+  let html5QrCode = null;
+
+  if (SECRET) {
+    document.getElementById('login-card').classList.add('hidden');
+    document.getElementById('scan-card').classList.remove('hidden');
+  }
+
+  function salvaPassword() {
+    SECRET = document.getElementById('secret-input').value.trim();
+    sessionStorage.setItem('staffSecret', SECRET);
+    document.getElementById('login-card').classList.add('hidden');
+    document.getElementById('scan-card').classList.remove('hidden');
+  }
+
+  function avviaScanner() {
+    const readerEl = document.getElementById('reader');
+    readerEl.classList.remove('hidden');
+    html5QrCode = new Html5Qrcode('reader');
+    html5QrCode.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: 220 },
+      (decodedText) => {
+        html5QrCode.stop().then(() => { readerEl.classList.add('hidden'); });
+        currentCode = decodedText;
+        serviBirraCode(decodedText);
+      },
+      () => {}
+    ).catch((err) => {
+      showScanError('Impossibile avviare la fotocamera: ' + err);
+    });
+  }
+
+  function cercaCodiceManuale() {
+    const code = document.getElementById('manual-code').value.trim();
+    if (!code) return;
+    currentCode = code;
+    serviBirraCode(code);
+  }
+
+  function controllaSaldoManuale() {
+    const code = document.getElementById('manual-code').value.trim();
+    if (!code) return;
+    currentCode = code;
+    controllaSaldo(code);
+  }
+
+  function showScanError(msg) {
+    const el = document.getElementById('scan-error');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  // Scansione/inserimento codice → serve automaticamente 1 birra (flusso principale al banco).
+  async function serviBirraCode(code) {
+    document.getElementById('scan-error').classList.add('hidden');
+    try {
+      const res = await fetch('/staff/serve-beer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, secret: SECRET }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showScanError(data.error || 'Biglietto non trovato o credito insufficiente.');
+        if (data.ticket) mostraBiglietto(data.ticket, false);
+        return;
+      }
+      mostraBiglietto(data.ticket, true);
+    } catch (err) {
+      showScanError('Errore di connessione. Riprova.');
+    }
+  }
+
+  // Solo controllo saldo, senza scalare nessuna birra.
+  async function controllaSaldo(code) {
+    document.getElementById('scan-error').classList.add('hidden');
+    try {
+      const res = await fetch(`/staff/ticket-info?code=${encodeURIComponent(code)}&secret=${encodeURIComponent(SECRET)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        showScanError(data.error || 'Biglietto non trovato.');
+        return;
+      }
+      mostraBiglietto(data.ticket, false);
+    } catch (err) {
+      showScanError('Errore di connessione. Riprova.');
+    }
+  }
+
+  function mostraBiglietto(t, birraAppenaServita) {
+    document.getElementById('scan-card').classList.add('hidden');
+    document.getElementById('ticket-card').classList.remove('hidden');
+    document.getElementById('t-nome').textContent = t.nome || '(nome non disponibile)';
+    document.getElementById('t-tipo').textContent = t.tipo === 'tre_giorni' ? 'Beer Pass 3 Giorni' : 'Beer Pass Giornaliero';
+    document.getElementById('t-giorno').textContent = t.giorno ? `Giorno: ${t.giorno}` : 'Valido tutti i giorni';
+    document.getElementById('t-birre').textContent = `${t.birreIncluse - t.birreUsate} / ${t.birreIncluse}`;
+    document.getElementById('t-credito').textContent = `€ ${(t.creditoCents / 100).toFixed(2)}`;
+    if (birraAppenaServita) {
+      mostraMessaggio('Birra servita ✔', true);
+    } else {
+      document.getElementById('azione-msg').classList.add('hidden');
+    }
+  }
+
+  function mostraMessaggio(msg, ok) {
+    const el = document.getElementById('azione-msg');
+    el.textContent = msg;
+    el.className = ok ? 'success' : 'error';
+    el.classList.remove('hidden');
+  }
+
+  async function serviBirra() {
+    try {
+      const res = await fetch('/staff/serve-beer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: currentCode, secret: SECRET }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        mostraMessaggio(data.error || 'Errore.', false);
+        if (data.ticket) mostraBiglietto(data.ticket, false);
+        return;
+      }
+      mostraBiglietto(data.ticket, true);
+    } catch (err) {
+      mostraMessaggio('Errore di connessione.', false);
+    }
+  }
+
+  function nuovaScansione() {
+    currentCode = null;
+    document.getElementById('ticket-card').classList.add('hidden');
+    document.getElementById('scan-card').classList.remove('hidden');
+    document.getElementById('manual-code').value = '';
+    document.getElementById('azione-msg').classList.add('hidden');
+  }
+</script>
+
+</body>
+</html>
