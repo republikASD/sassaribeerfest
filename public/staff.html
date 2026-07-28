@@ -65,11 +65,12 @@
   </div>
 
   <div class="card hidden" id="scan-card">
-    <button onclick="avviaScanner()">📷 Scansiona QR code</button>
+    <button onclick="avviaScanner()">📷 Scansiona e servi 1 birra</button>
     <div id="reader" class="hidden"></div>
     <label style="display:block; margin-top:12px;">Oppure inserisci il codice manualmente</label>
     <input type="text" id="manual-code" placeholder="Codice biglietto">
-    <button class="secondary" onclick="cercaCodiceManuale()">Cerca</button>
+    <button class="secondary" onclick="cercaCodiceManuale()">Servi 1 birra</button>
+    <button class="secondary" onclick="controllaSaldoManuale()">Controlla saldo (senza servire)</button>
     <p id="scan-error" class="error hidden"></p>
   </div>
 
@@ -81,7 +82,7 @@
       <p>Birre incluse rimanenti: <strong id="t-birre">—</strong></p>
       <p>Credito extra: <strong id="t-credito">—</strong></p>
     </div>
-    <button onclick="serviBirra()">🍺 Servi 1 birra</button>
+    <button onclick="serviBirra()">🍺 Servi un'altra birra</button>
     <input type="number" id="importo-ricarica" placeholder="Importo ricarica (€)" step="0.5" min="0" style="margin-top:16px;">
     <button class="secondary" onclick="ricaricaCredito()">💳 Ricarica credito</button>
     <button class="secondary" onclick="nuovaScansione()">↺ Nuovo biglietto</button>
@@ -114,7 +115,8 @@
       { fps: 10, qrbox: 220 },
       (decodedText) => {
         html5QrCode.stop().then(() => { readerEl.classList.add('hidden'); });
-        caricaBiglietto(decodedText);
+        currentCode = decodedText;
+        serviBirraCode(decodedText);
       },
       () => {}
     ).catch((err) => {
@@ -125,7 +127,15 @@
   function cercaCodiceManuale() {
     const code = document.getElementById('manual-code').value.trim();
     if (!code) return;
-    caricaBiglietto(code);
+    currentCode = code;
+    serviBirraCode(code);
+  }
+
+  function controllaSaldoManuale() {
+    const code = document.getElementById('manual-code').value.trim();
+    if (!code) return;
+    currentCode = code;
+    controllaSaldo(code);
   }
 
   function showScanError(msg) {
@@ -134,7 +144,29 @@
     el.classList.remove('hidden');
   }
 
-  async function caricaBiglietto(code) {
+  // Scansione/inserimento codice → serve automaticamente 1 birra (flusso principale al banco).
+  async function serviBirraCode(code) {
+    document.getElementById('scan-error').classList.add('hidden');
+    try {
+      const res = await fetch('/staff/serve-beer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, secret: SECRET }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showScanError(data.error || 'Biglietto non trovato o credito insufficiente.');
+        if (data.ticket) mostraBiglietto(data.ticket, false);
+        return;
+      }
+      mostraBiglietto(data.ticket, true);
+    } catch (err) {
+      showScanError('Errore di connessione. Riprova.');
+    }
+  }
+
+  // Solo controllo saldo, senza scalare nessuna birra.
+  async function controllaSaldo(code) {
     document.getElementById('scan-error').classList.add('hidden');
     try {
       const res = await fetch(`/staff/ticket-info?code=${encodeURIComponent(code)}&secret=${encodeURIComponent(SECRET)}`);
@@ -143,14 +175,13 @@
         showScanError(data.error || 'Biglietto non trovato.');
         return;
       }
-      currentCode = code;
-      mostraBiglietto(data.ticket);
+      mostraBiglietto(data.ticket, false);
     } catch (err) {
       showScanError('Errore di connessione. Riprova.');
     }
   }
 
-  function mostraBiglietto(t) {
+  function mostraBiglietto(t, birraAppenaServita) {
     document.getElementById('scan-card').classList.add('hidden');
     document.getElementById('ticket-card').classList.remove('hidden');
     document.getElementById('t-nome').textContent = t.nome || '(nome non disponibile)';
@@ -158,6 +189,11 @@
     document.getElementById('t-giorno').textContent = t.giorno ? `Giorno: ${t.giorno}` : 'Valido tutti i giorni';
     document.getElementById('t-birre').textContent = `${t.birreIncluse - t.birreUsate} / ${t.birreIncluse}`;
     document.getElementById('t-credito').textContent = `€ ${(t.creditoCents / 100).toFixed(2)}`;
+    if (birraAppenaServita) {
+      mostraMessaggio('Birra servita ✔', true);
+    } else {
+      document.getElementById('azione-msg').classList.add('hidden');
+    }
   }
 
   function mostraMessaggio(msg, ok) {
@@ -177,11 +213,10 @@
       const data = await res.json();
       if (!res.ok) {
         mostraMessaggio(data.error || 'Errore.', false);
-        if (data.ticket) mostraBiglietto(data.ticket);
+        if (data.ticket) mostraBiglietto(data.ticket, false);
         return;
       }
-      mostraMessaggio('Birra servita ✔', true);
-      mostraBiglietto(data.ticket);
+      mostraBiglietto(data.ticket, true);
     } catch (err) {
       mostraMessaggio('Errore di connessione.', false);
     }
@@ -205,8 +240,8 @@
         return;
       }
       document.getElementById('importo-ricarica').value = '';
+      mostraBiglietto(data.ticket, false);
       mostraMessaggio('Ricarica effettuata ✔', true);
-      mostraBiglietto(data.ticket);
     } catch (err) {
       mostraMessaggio('Errore di connessione.', false);
     }
